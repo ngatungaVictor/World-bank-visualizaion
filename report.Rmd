@@ -1,0 +1,230 @@
+---
+title: "Global Economy & Trade"
+subtitle: "A Data Visualization Report"
+author: "Your Name"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    theme: flatly
+    highlight: tango
+    code_folding: hide
+    fig_width: 10
+    fig_height: 6
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message = FALSE,
+                      fig.align = "center")
+```
+
+---
+
+## 1. Introduction
+
+This report explores **global economic performance and trade patterns** across
+8 major economies — USA, China, Germany, India, Brazil, Nigeria, Japan, and
+the UK — using World Bank open data from 2000 to 2022.
+
+We examine four key dimensions:
+
+- How GDP per capita has evolved over two decades
+- Which economies are most trade-open
+- How trade balances (surplus vs. deficit) have shifted
+- The relationship between trade openness and prosperity
+
+---
+
+## 2. Data
+
+```{r load-data}
+#packages <- c("WDI", "tidyverse", "scales", "viridis", "patchwork")
+#to_install <- packages[!packages %in% rownames(installed.packages())]
+#if (length(to_install)) install.packages(to_install, quiet = TRUE)
+#lapply(packages, library, character.only = TRUE)
+library(dplyr)
+library(ggplot2)
+theme_set(
+  theme_minimal(base_size = 13) +
+    theme(
+      plot.title       = element_text(face = "bold", size = 14),
+      plot.subtitle    = element_text(color = "grey40", size = 11),
+      panel.grid.minor = element_blank(),
+      plot.margin      = margin(12, 12, 12, 12)
+    )
+)
+
+countries <- c("US", "CN", "DE", "IN", "BR", "NG", "JP", "GB")
+
+raw <- WDI(
+  country   = countries,
+  indicator = c("NY.GDP.PCAP.CD", "NE.TRD.GNFS.ZS",
+                "NE.EXP.GNFS.ZS", "NE.IMP.GNFS.ZS", "SP.POP.TOTL"),
+  start = 2000, end = 2022,
+  extra = TRUE
+) %>%
+  rename(
+    gdp_pc    = NY.GDP.PCAP.CD,
+    trade_pct = NE.TRD.GNFS.ZS,
+    export    = NE.EXP.GNFS.ZS,
+    import    = NE.IMP.GNFS.ZS,
+    pop       = SP.POP.TOTL
+  ) %>%
+  filter(!is.na(gdp_pc)) %>%
+  mutate(
+    trade_balance = export - import,
+    country = recode(country,
+      "United States" = "USA",
+      "United Kingdom" = "UK"
+    )
+  )
+
+glimpse(raw)
+```
+
+The dataset contains **`r nrow(raw)` observations** across
+**`r n_distinct(raw$country)` countries** and
+**`r n_distinct(raw$year)` years** (2000–2022).
+
+---
+
+## 3. GDP per Capita Over Time
+
+```{r gdp-trend, fig.cap="GDP per capita in current USD across 8 economies (2000–2022)"}
+raw %>%
+  filter(!is.na(gdp_pc)) %>%
+  ggplot(aes(year, gdp_pc, color = country)) +
+  geom_line(linewidth = 1.1) +
+  geom_point(size = 1.3, alpha = 0.6) +
+  scale_y_continuous(labels = label_dollar(scale = 1e-3, suffix = "K")) +
+  scale_color_viridis_d(option = "turbo", begin = 0.05, end = 0.95) +
+  labs(
+    title    = "GDP per Capita (2000–2022)",
+    subtitle = "Current USD — World Bank",
+    x = NULL, y = "GDP per Capita (USD)", color = NULL
+  )
+```
+
+**Key observations:**
+
+- The **USA** consistently leads in GDP per capita, peaking above $60K.
+- **Germany** and **Japan** follow with steady growth, though Japan shows relative stagnation post-2012.
+- **China** shows the most dramatic growth trajectory among developing economies.
+- **Nigeria**, **India**, and **Brazil** remain lower but show notable upward trends.
+
+---
+
+## 4. Trade Openness
+
+```{r trade-openness, fig.cap="Trade as a percentage of GDP — most recent year available"}
+latest_year <- max(raw$year, na.rm = TRUE)
+
+raw %>%
+  filter(year == latest_year, !is.na(trade_pct)) %>%
+  arrange(desc(trade_pct)) %>%
+  ggplot(aes(reorder(country, trade_pct), trade_pct, fill = trade_pct)) +
+  geom_col(width = 0.65, show.legend = FALSE) +
+  geom_text(aes(label = paste0(round(trade_pct, 1), "%")),
+            hjust = -0.15, size = 4) +
+  coord_flip(clip = "off") +
+  scale_fill_viridis_c(option = "C", begin = 0.2, end = 0.85) +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.2))) +
+  labs(
+    title    = "Trade Openness (% of GDP)",
+    subtitle = paste("Year:", latest_year, "— World Bank"),
+    x = NULL, y = "Trade (% of GDP)"
+  )
+```
+
+**Key observations:**
+
+- **Germany** ranks highest in trade openness, reflecting its export-driven economy.
+- **USA** and **Brazil** are notably less trade-dependent, consistent with their large domestic markets.
+- **China**'s trade share has moderated since its early 2000s peak as domestic consumption has grown.
+
+---
+
+## 5. Trade Balance
+
+```{r trade-balance, fig.cap="Trade balance (exports minus imports) as % of GDP over time"}
+raw %>%
+  filter(!is.na(trade_balance)) %>%
+  ggplot(aes(year, trade_balance, color = country)) +
+  geom_line(linewidth = 1) +
+  geom_hline(yintercept = 0, linetype = "dashed", color = "grey50") +
+  scale_color_viridis_d(option = "turbo", begin = 0.05, end = 0.95) +
+  labs(
+    title    = "Trade Balance (Exports − Imports, % of GDP)",
+    subtitle = "Above zero = trade surplus | Below zero = trade deficit",
+    x = NULL, y = "Trade Balance (% of GDP)", color = NULL
+  )
+```
+
+**Key observations:**
+
+- **Germany** maintains a persistent and large trade surplus, a defining feature of its economy.
+- **USA** runs a consistent trade deficit, reflecting high consumer demand for imports.
+- **China**'s surplus peaked in the mid-2000s and has since narrowed.
+- **India** and **Brazil** fluctuate around a modest deficit.
+
+---
+
+## 6. GDP vs. Trade Openness
+
+```{r bubble, fig.cap="Relationship between trade openness and GDP per capita; bubble size = population"}
+raw %>%
+  filter(year == latest_year, !is.na(gdp_pc), !is.na(trade_pct), !is.na(pop)) %>%
+  ggplot(aes(trade_pct, gdp_pc, size = pop, color = country, label = country)) +
+  geom_point(alpha = 0.75) +
+  geom_text(vjust = -1.2, size = 3.8, show.legend = FALSE) +
+  scale_y_continuous(labels = label_dollar(scale = 1e-3, suffix = "K")) +
+  scale_size_continuous(range = c(5, 20), guide = "none") +
+  scale_color_viridis_d(option = "turbo", begin = 0.05, end = 0.95) +
+  labs(
+    title    = "Trade Openness vs. GDP per Capita",
+    subtitle = paste("Year:", latest_year, "| Bubble size = population"),
+    x = "Trade (% of GDP)", y = "GDP per Capita (USD)", color = NULL
+  )
+```
+
+**Key observations:**
+
+- No simple linear relationship exists between trade openness and prosperity — **institutional quality, domestic demand, and industrial structure** all matter.
+- **Germany** is both highly open and wealthy, while **USA** is wealthy but relatively closed.
+- **India** and **Nigeria** are relatively open but still lower income, indicating trade alone is insufficient for development.
+
+---
+
+## 7. Summary
+
+| Economy | GDP per Capita Trend | Trade Openness | Trade Balance |
+|---|---|---|---|
+| USA | High, steady growth | Low (large domestic market) | Persistent deficit |
+| China | Rapid growth | Moderate, declining | Surplus, narrowing |
+| Germany | High, steady | Very high | Large surplus |
+| Japan | High but stagnant | Moderate | Near balanced |
+| India | Fast growing | Moderate | Slight deficit |
+| Brazil | Moderate, volatile | Low | Near balanced |
+| Nigeria | Low, improving | Moderate | Variable |
+| UK | High, post-Brexit dip | Moderate | Deficit |
+
+---
+
+## 8. Conclusion
+
+This analysis highlights that while **trade openness and GDP per capita are
+correlated in some cases**, the relationship is far from deterministic. High
+income economies like the USA demonstrate that a large domestic market can
+sustain prosperity with relatively low trade dependence, while Germany shows
+that export-led growth is equally viable.
+
+The **trade balance divergence** between surplus economies (Germany, China)
+and deficit economies (USA, UK) reflects deep structural differences in
+savings rates, industrial policy, and consumption patterns — not simply
+competitiveness.
+
+---
+
+*Data source: World Bank Open Data, accessed via the `WDI` R package.*
+*Report generated with R Markdown.*
